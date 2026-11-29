@@ -143,8 +143,9 @@ let stderr = '';
 const keep = (text) => { stderr += text; };
 chrome.stderr.setEncoding('utf8').on('data', keep);
 chrome.on('error', (e) => { stderr += e.message; });
+const started = Date.now();
 let port = null;
-for (let i = 0; i < 100 && !port; i++) {
+while (!port && Date.now() - started < 30000) {
     await new Promise(r => setTimeout(r, 100));
     try {
         port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
@@ -159,6 +160,7 @@ if (!port) {
     else if (chrome.pid && chrome.exitCode !== null) exit = `exit code ${chrome.exitCode}`;
     throw new Error(['Chrome didn\'t start', stderr.trimEnd(), exit].filter(Boolean).join('\n'));
 }
+process.stdout.write(`Chrome started in ${((Date.now() - started) / 1000).toFixed(1)} s\n`);
 // The pipe is still read, so Chrome never blocks writing to it
 chrome.stderr.off('data', keep);
 const cdp = await Cdp.connect(`ws://127.0.0.1:${port[0]}${port[1]}`);
