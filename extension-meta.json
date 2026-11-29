@@ -1,0 +1,12 @@
+{
+  "name": "memory-edit",
+  "display_name": "Memory edit",
+  "version": "0.1.0",
+  "description": "Read and edit the target microcontroller's memory",
+  "author": "Piers Finlayson",
+  "contact": "https://github.com/piersfinlayson",
+  "source": "https://github.com/piersfinlayson/airfrog-ext-memory-edit",
+  "license": "MIT",
+  "firmware": [],
+  "ui": "https://memory-edit.ext.airfrog.org/"
+}

@@ -1,0 +1,23 @@
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 12px; }
+.toolbar label { display: flex; flex-direction: column; gap: 4px; }
+.toolbar .check { flex-direction: row; align-items: center; }
+.toolbar input[name=goto] { width: 11ch; font-family: ui-monospace, monospace; }
+.grid { overflow-x: auto; font: 14px/1.45 ui-monospace, monospace; background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px; outline: none; user-select: none; }
+.grid:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.mrow { display: flex; gap: 12px; white-space: pre; min-height: 1.45em; }
+.mrow .addr { color: var(--muted); }
+.mrow .cells, .mrow .text { display: flex; }
+.mrow .cells > span { width: 3ch; text-align: center; }
+.mrow .text > span { width: 1ch; text-align: center; }
+.mrow span.b.unk { color: var(--muted); }
+.mrow span.b.fault { color: var(--bad); }
+.mrow span.b.changed { color: var(--ok); font-weight: 600; }
+.mrow span.b.modified { background: var(--warn-bg); }
+.mrow span.b.modified.flash { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.mrow span.b.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.mrow span.b.cursor { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mrow span.b.cursor.inactive { outline-style: dotted; }
+.status { margin: 8px 0; color: var(--muted); font-size: 14px; }
+.actions { margin-top: 12px; }
+details > summary { cursor: pointer; font-weight: 600; }

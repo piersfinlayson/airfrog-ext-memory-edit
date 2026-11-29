@@ -1,0 +1,63 @@
+# Runs the tests with airfrog-ext built from airfrog-v2, the fake Airfrog and
+# client library from airfrog-site, and picoflash's package from picoflash.
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: airfrog-ext-memory-edit
+      - uses: actions/checkout@v7
+        with:
+          repository: piersfinlayson/airfrog-v2
+          path: airfrog-v2
+      - uses: actions/checkout@v7
+        with:
+          repository: piersfinlayson/airfrog-site
+          path: airfrog-site
+      - uses: actions/checkout@v7
+        with:
+          repository: piersfinlayson/picoflash
+          path: picoflash
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: airfrog-v2/rust
+
+      - name: Build airfrog-ext
+        working-directory: airfrog-v2/rust
+        run: cargo build --release -p airfrog-ext
+
+      - name: Build the package
+        working-directory: airfrog-ext-memory-edit
+        run: ../airfrog-v2/rust/target/release/airfrog-ext package
+
+      - name: Build airfrog-site's test files
+        run: airfrog-site/ci/test-deps.sh
+
+      - name: Install Node.js
+        run: airfrog-site/ci/install-node.sh >> "${GITHUB_PATH}"
+
+      - name: Allow Chrome's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Test
+        working-directory: airfrog-ext-memory-edit
+        env:
+          AIRFROG_EXT: ${{ github.workspace }}/airfrog-v2/rust/target/release/airfrog-ext
+        run: |
+          node --test tests/flash.test.mjs tests/messages.test.mjs tests/model.test.mjs
+          CHROME="$(command -v google-chrome)" node tests/chrome.test.mjs
