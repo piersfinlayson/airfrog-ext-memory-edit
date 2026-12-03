@@ -19,12 +19,12 @@ test('a count of one is "1 byte"', () => {
 
 test('the texts of the review', () => {
     assert.equal(BOOKMARKS.NAME_REQUIRED, 'A bookmark requires a name.');
-    assert.equal(MESSAGES.BAD_ADDRESS, 'Invalid address. Use up to 8 hex digits.');
+    assert.equal(MESSAGES.BAD_ADDRESS, 'Address must be up to 8 hex digits.');
     assert.equal(MESSAGES.WIDTH_NOT_READ(4, '0x20001040', '0x20001043'), 'Access width 4 requires 0x20001040 to 0x20001043 to be read first.');
     assert.equal(MESSAGES.NO_BOOTLOADER, 'Target didn\'t enter bootloader.');
-    assert.equal(MESSAGES.PICOFLASH_MISSING('https://picoflash.org/releases/v0.2.0/pkg/'), 'Can\'t load picoflash from https://picoflash.org/releases/v0.2.0/pkg/.');
-    assert.equal(MESSAGES.PICOFLASH_TIMED_OUT('https://picoflash.org/releases/v0.2.0/pkg/'), 'Can\'t load picoflash from https://picoflash.org/releases/v0.2.0/pkg/ (timed out).');
-    assert.equal(MESSAGES.INCOMPLETE(4, '0x10041000'), 'The 4 KB of flash at 0x10041000 is blank or partly written. Click Write flash to try again.');
+    assert.equal(MESSAGES.PICOFLASH_MISSING('https://picoflash.org/releases/v0.2.0/pkg/'), 'picoflash library missing (https://picoflash.org/releases/v0.2.0/pkg/). Reload the page.');
+    assert.equal(MESSAGES.PICOFLASH_TIMED_OUT('https://picoflash.org/releases/v0.2.0/pkg/'), 'picoflash library missing (https://picoflash.org/releases/v0.2.0/pkg/, timed out). Reload the page.');
+    assert.equal(MESSAGES.INCOMPLETE(4, '0x10041000'), 'The 4 KB of flash at 0x10041000 is blank or partly written. Select Write flash again.');
     assert.equal(LOG.TITLE, 'Log');
 });
 

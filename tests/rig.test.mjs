@@ -2,35 +2,41 @@
 //
 // MIT License
 
-// The memory editor's UI, side-loaded on the rig Airfrog, in headless Chrome
-// on the Mac that reaches it at 192.168.0.145, with the rig target's RAM
-// checked through `airfrog target peek` on sb1. Run with the rig lock held.
-// Builds the test repository first with
-//   repository.py build /tmp/m14-rig-repo --port 18211 --memory-edit --z27 http://127.0.0.1:18212/
-// and installs its packages/memory-edit-0.1.0.afx on the Airfrog.
+// The memory editor's UI on the rig Airfrog, in headless Chrome on the Mac
+// that reaches it at 192.168.0.145, with the rig target's RAM checked through
+// `airfrog target peek`. Run with the rig lock held.
+//
+// The rig runs developer firmware (airfrog-v2's DEVELOPING.md), with the
+// extension installed from the developer server's repository. rig-hosts.mjs
+// serves the working tree's UI and the hosts it reads. Before the test:
+//   - `ci/dev.py serve` in airfrog-site is running, at the address the firmware
+//     was built with, and its repository has the package made by
+//     `airfrog-ext package` here, published with `airfrog-ext publish`
+//   - `airfrog extension install --extension memory-edit` has installed it
+//   - airfrog-site's `ci/build-setup.sh` has run
 //
 // Usage: node tests/rig.test.mjs [SHOTS]
+//   AIRFROG_CLI  the CLI built with the firmware's manifest address and keys
+//                (default: airfrog on the PATH)
+//   RIG_HOST     the rig Airfrog (default: 192.168.0.145)
+//   AIRFROG_SITE, PICOFLASH, CHROME  as in chrome.test.mjs
 
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ROOT, UI, resolverRules, startHosts } from './rig-hosts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(process.env.AIRFROG_SITE ?? path.join(HERE, '../../airfrog-site'));
 const { Cdp } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
-const REPOSITORY_PY = path.resolve(ROOT, '../airfrog-v2/rust/airfrog-ext/test/repository.py');
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SHOTS = path.resolve(process.argv[2] ?? path.join(HERE, 'shots'));
-const PAGE_PORT = 18781;
-const REPO_PORT = 18211;
-const IMAGES_PORT = 18212;
-const REPO = `http://127.0.0.1:${REPO_PORT}`;
-const UI = `http://localhost:${REPO_PORT}/ui/memory-edit/`;
-const PAGE = `http://localhost:${PAGE_PORT}/tests/ui/browser/`;
-const JS_VERSION = fs.readFileSync(path.join(ROOT, 'js/js-version'), 'utf8').trim();
+const RIG_HOST = process.env.RIG_HOST ?? '192.168.0.145';
+const RIG = `http://${RIG_HOST}/`;
+const AIRFROG_CLI = process.env.AIRFROG_CLI ?? 'airfrog';
+/** Runs the developer CLI against the rig. */
+const airfrog = (args) => execFileSync(AIRFROG_CLI, ['-A', RIG_HOST, ...args.split(' ')]).toString();
 
 let failures = 0;
 const check = (ok, what) => {
@@ -38,29 +44,13 @@ const check = (ok, what) => {
     process.stdout.write(`${ok ? 'ok  ' : 'FAIL'} ${what}\n`);
 };
 
-// images.airfrog.org's client library and setup module, from airfrog-site.
-const images = http.createServer((req, res) => {
-    const p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const library = `/js/v${JS_VERSION}/`;
-    const file = p.startsWith(library) ? path.join(ROOT, 'js', p.slice(library.length))
-        : /^\/firmware\/airfrog-[^/]+\/v[^/]+\/setup\.js$/.test(p) ? path.join(ROOT, 'build/setup/setup.js') : null;
-    if (!file || p.includes('..') || !fs.existsSync(file)) {
-        res.writeHead(404).end();
-        return;
-    }
-    res.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'no-store' }).end(fs.readFileSync(file));
-});
-await new Promise(r => images.listen(IMAGES_PORT, '127.0.0.1', r));
-
-
-const REPO_DIR = '/tmp/m14-rig-repo';
-const RIG = 'http://192.168.0.145/';
-const python = path.join(execFileSync(path.join(ROOT, 'ci/install-python.sh'), { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(), 'python3');
-const repository = spawn(python, ['-I', REPOSITORY_PY, 'serve', REPO_DIR, '--port', String(REPO_PORT)], { stdio: 'ignore' });
+const stopHosts = await startHosts();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-edit-chrome-'));
 const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0',
-    '--no-first-run', '--no-default-browser-check', '--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--no-first-run', '--no-default-browser-check', '--ignore-certificate-errors',
+    '--disable-site-isolation-trials',
+    '--disable-features=IsolateOrigins,site-per-process,LocalNetworkAccessChecks,PrivateNetworkAccessRespectPreflightResults',
+    `--host-resolver-rules=${resolverRules}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 let stderr = '';
 const keep = (text) => { stderr += text; };
 chrome.stderr.setEncoding('utf8').on('data', keep);
@@ -117,7 +107,11 @@ const msg = `document.querySelector('.prompt + .msg').textContent`;
 const setValue = (selector, value) => `(() => { const e = document.querySelector(${JSON.stringify(selector)});
     e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`;
 // The editor's claim ends 10 s after its last Write, and the CLI's claim is BUSY until then.
-const peek = async (a, n) => (await sleep(11000), execFileSync('ssh', ['sb1', `/tmp/m14-1/airfrog-v2/rust/target/release/airfrog -A 192.168.0.145 target peek -a ${a} -l ${n}`]).toString());
+const peek = async (a, n) => (await sleep(11000), airfrog(`target peek -a ${a} -l ${n}`));
+
+// The test reads zeros at 0x2007f000 to 0x2007f120 and leaves zeros there, as that RAM
+// holds whatever the target last ran left in it.
+airfrog(`target poke -a 0x2007f000 --data ${'00'.repeat(0x120)}`);
 
 let ui = null;
 try {
@@ -181,10 +175,9 @@ try {
     const restored = (await peek('0x2007f000', 4)) + (await peek('0x2007f100', 8));
     check(!/[1-9a-f]/.test(restored.replace(/0x2007f[01]00/g, '').replace(/\|.*\|/g, '')), `RAM restored (${restored.replace(/\n/g, ' ')})`);
 
-    // Live refresh against the rig's target, at each interval. The CLI on sb1 changes a RAM byte.
+    // Live refresh against the rig's target, at each interval. The CLI changes a RAM byte.
     // The editor's claim from its last Write ends first, so the CLI can write.
     await sleep(11000);
-    const sb1 = (args) => execFileSync('ssh', ['sb1', `/tmp/m14-1/airfrog-v2/rust/target/release/airfrog -A 192.168.0.145 ${args}`]).toString();
     const sent = [];
     cdp.on((m) => {
         if (m.method !== 'Network.webSocketFrameSent' || m.params.response.opcode !== 2) return;
@@ -216,7 +209,7 @@ try {
             setTimeout(() => done(null), ${2 * ms + 6000});
         })`);
         await sleep(300);
-        sb1(`target poke -a 0x2007f110 --data ${value}`);
+        airfrog(`target poke -a 0x2007f110 --data ${value}`);
         const highlighted = await seen;
         const window_ = Math.max(4 * ms, 3000);
         sent.length = 0;
@@ -230,7 +223,7 @@ try {
             `${ms} ms: ${reads.length} reads in ${window_} ms, all inside the rows on screen (${[...new Set(reads.map(r => r.address.toString(16) + '+' + r.length))]})`);
     }
     await shot(ui, 'rig-live');
-    sb1('target poke -a 0x2007f110 --data 00');
+    airfrog('target poke -a 0x2007f110 --data 00');
 
     // A peripheral register: WATCHDOG SCRATCH0, 0x400D800C. Read it, write it through the editor, read it back, restore it.
     const REGISTER = '400d800c';
@@ -269,9 +262,8 @@ try {
     }
 } finally {
     chrome.kill();
-    repository.kill();
     await sleep(500);
-    images.close();
+    stopHosts();
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 }
 console.log(failures ? `${failures} failed` : 'all passed');

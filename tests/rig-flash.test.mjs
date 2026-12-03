@@ -3,33 +3,32 @@
 // MIT License
 
 // Write flash through the memory editor on the rig's Fire 24 F, an RP2350
-// running One ROM. Needs the rig lock, the extension side-loaded (see
-// rig.test.mjs) and a backup of the Fire's whole flash at
-// ~/temp/m14-1/fire24f-before.bin, which the test compares with the flash it
-// reads back. It writes only unused sectors and one used ROM data sector.
+// running One ROM. Needs the rig lock, the extension installed on developer
+// firmware and its prerequisites (see rig.test.mjs) and a backup of the Fire's
+// whole flash, which the test compares with the flash it reads back. It writes
+// only unused sectors and one used ROM data sector, then writes the backup's
+// bytes back and checks the whole flash equals the backup.
 //
 // Usage: node tests/rig-flash.test.mjs [SHOTS]
+//   FIRE_BACKUP  the backup (default: ~/temp/m14-1/fire24f-before.bin)
+//   The others are rig.test.mjs's.
 
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ROOT, UI, resolverRules, startHosts } from './rig-hosts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(process.env.AIRFROG_SITE ?? path.join(HERE, '../../airfrog-site'));
 const { Cdp } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
-const REPOSITORY_PY = path.resolve(ROOT, '../airfrog-v2/rust/airfrog-ext/test/repository.py');
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SHOTS = path.resolve(process.argv[2] ?? path.join(HERE, 'shots'));
-const PAGE_PORT = 18781;
-const REPO_PORT = 18211;
-const IMAGES_PORT = 18212;
-const REPO = `http://127.0.0.1:${REPO_PORT}`;
-const UI = `http://localhost:${REPO_PORT}/ui/memory-edit/`;
-const PAGE = `http://localhost:${PAGE_PORT}/tests/ui/browser/`;
-const JS_VERSION = fs.readFileSync(path.join(ROOT, 'js/js-version'), 'utf8').trim();
+const RIG_HOST = process.env.RIG_HOST ?? '192.168.0.145';
+const RIG = `http://${RIG_HOST}/`;
+const AIRFROG_CLI = process.env.AIRFROG_CLI ?? 'airfrog';
+/** Runs the developer CLI against the rig. */
+const airfrog = (args) => execFileSync(AIRFROG_CLI, ['-A', RIG_HOST, ...args.split(' ')]).toString();
 
 let failures = 0;
 const check = (ok, what) => {
@@ -37,29 +36,13 @@ const check = (ok, what) => {
     process.stdout.write(`${ok ? 'ok  ' : 'FAIL'} ${what}\n`);
 };
 
-// images.airfrog.org's client library and setup module, from airfrog-site.
-const images = http.createServer((req, res) => {
-    const p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const library = `/js/v${JS_VERSION}/`;
-    const file = p.startsWith(library) ? path.join(ROOT, 'js', p.slice(library.length))
-        : /^\/firmware\/airfrog-[^/]+\/v[^/]+\/setup\.js$/.test(p) ? path.join(ROOT, 'build/setup/setup.js') : null;
-    if (!file || p.includes('..') || !fs.existsSync(file)) {
-        res.writeHead(404).end();
-        return;
-    }
-    res.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'no-store' }).end(fs.readFileSync(file));
-});
-await new Promise(r => images.listen(IMAGES_PORT, '127.0.0.1', r));
-
-
-const REPO_DIR = '/tmp/m14-rig-repo';
-const RIG = 'http://192.168.0.145/';
-const python = path.join(execFileSync(path.join(ROOT, 'ci/install-python.sh'), { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(), 'python3');
-const repository = spawn(python, ['-I', REPOSITORY_PY, 'serve', REPO_DIR, '--port', String(REPO_PORT)], { stdio: 'ignore' });
+const stopHosts = await startHosts();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-edit-chrome-'));
 const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0',
-    '--no-first-run', '--no-default-browser-check', '--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--no-first-run', '--no-default-browser-check', '--ignore-certificate-errors',
+    '--disable-site-isolation-trials',
+    '--disable-features=IsolateOrigins,site-per-process,LocalNetworkAccessChecks,PrivateNetworkAccessRespectPreflightResults',
+    `--host-resolver-rules=${resolverRules}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 let stderr = '';
 const keep = (text) => { stderr += text; };
 chrome.stderr.setEncoding('utf8').on('data', keep);
@@ -118,16 +101,17 @@ const setValue = (selector, value) => `(() => { const e = document.querySelector
 // The editor's claim ends 10 s after its last Write, and the CLI's claim is BUSY until then.
 let ui = null;
 
-const sb1 = (args) => execFileSync('ssh', ['sb1', `/tmp/m14-1/airfrog-v2/rust/target/release/airfrog -A 192.168.0.145 ${args}`]).toString();
-const BACKUP = path.join(os.homedir(), 'temp/m14-1/fire24f-before.bin');
-const expected = Buffer.from(fs.readFileSync(BACKUP));
+const BACKUP = process.env.FIRE_BACKUP ?? path.join(os.homedir(), 'temp/m14-1/fire24f-before.bin');
+const backup = fs.readFileSync(BACKUP);
+const expected = Buffer.from(backup);
+const readFile = path.join(os.tmpdir(), `memory-edit-rig-read-${process.pid}.bin`);
 const FLASH = 0x10000000;
 const SECTOR = 4096;
 /** Reads flash from the rig with the CLI, after the editor's claim has ended. */
 async function readFlash(address, length) {
     await sleep(11000);
-    sb1(`target peek -a 0x${address.toString(16)} -l ${length} -o /tmp/m14-1/read.bin`);
-    return execFileSync('ssh', ['sb1', 'cat /tmp/m14-1/read.bin'], { maxBuffer: 1 << 26 });
+    airfrog(`target peek -a 0x${address.toString(16)} -l ${length} -o ${readFile}`);
+    return fs.readFileSync(readFile);
 }
 const frames = [];
 cdp.on((m) => {
@@ -243,7 +227,20 @@ try {
     // Everything the test changed and nothing else
     const all = await readFlash(FLASH, 0x200000);
     check(all.equals(expected), 'the whole flash equals the backup plus the edits');
-    fs.writeFileSync(path.join(os.homedir(), 'temp/m14-1/fire24f-after-edits.bin'), all);
+    fs.writeFileSync(path.join(path.dirname(BACKUP), 'fire24f-after-edits.bin'), all);
+
+    // 6. The backup's bytes back, so the rig's Fire is as it was
+    const runs = [];
+    for (let i = 0; i < backup.length; i++) {
+        if (expected[i] === backup[i]) continue;
+        if (runs.length && runs.at(-1).end === i) runs.at(-1).end++;
+        else runs.push({ start: i, end: i + 1 });
+    }
+    check(runs.length > 0, `the test's edits to restore: ${runs.length} runs`);
+    for (const { start, end } of runs) await modifyAt(FLASH + start, backup.subarray(start, end).toString('hex'));
+    await flashNow(false);
+    await comesBack('restore');
+    check((await readFlash(FLASH, 0x200000)).equals(backup), 'the whole flash equals the backup again');
 } catch (e) {
     failures++;
     console.log(`FAIL ${e.stack ?? e}`);
@@ -254,10 +251,10 @@ try {
     }
 } finally {
     chrome.kill();
-    repository.kill();
     await sleep(500);
-    images.close();
+    stopHosts();
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    fs.rmSync(readFile, { force: true });
 }
 console.log(failures ? `${failures} failed` : 'all passed');
 process.exit(failures ? 1 : 0);

@@ -20,7 +20,7 @@
 //   AIRFROG_SITE  airfrog-site (default: airfrog-site beside this repository)
 //   AIRFROG_EXT   airfrog-ext (default: airfrog-ext on the PATH)
 //   PICOFLASH     picoflash, with pkg/airfrog-transport.js (default: picoflash
-//                 beside this repository)
+//                 beside ac8, as ../../picoflash)
 //   CHROME        Chrome's path (default: macOS's)
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -36,7 +36,7 @@ const PROJECT = path.resolve(HERE, '..');
 const ROOT = path.resolve(process.env.AIRFROG_SITE ?? path.join(PROJECT, '../airfrog-site'));
 const { Cdp } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
 const AIRFROG_EXT = process.env.AIRFROG_EXT ?? 'airfrog-ext';
-const PICOFLASH = path.resolve(process.env.PICOFLASH ?? path.join(PROJECT, '../picoflash'));
+const PICOFLASH = path.resolve(process.env.PICOFLASH ?? path.join(PROJECT, '../../picoflash'));
 if (!fs.existsSync(path.join(PICOFLASH, 'pkg/airfrog-transport.js'))) {
     process.stdout.write(`FAIL ${PICOFLASH}/pkg/airfrog-transport.js not found. Set PICOFLASH to a picoflash checkout `
         + 'that contains it.\n');
@@ -276,7 +276,7 @@ try {
     check(await inFrame(ui, status) === '0x20001000', 'Go to puts the cursor at the address');
     await inFrame(ui, setValue('input[name=goto]', 'xyz'));
     await inFrame(ui, click('Go'));
-    check(await inFrame(ui, msg) === 'Invalid address. Use up to 8 hex digits.', 'Go to rejects a bad address');
+    check(await inFrame(ui, msg) === 'Address must be up to 8 hex digits.', 'Go to rejects a bad address');
     await inFrame(ui, setValue('input[name=goto]', '20001000'));
     await inFrame(ui, click('Go'));
 

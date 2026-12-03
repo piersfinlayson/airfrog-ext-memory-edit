@@ -61,7 +61,7 @@ export const STATUS = {
 };
 
 export const MESSAGES = {
-    BAD_ADDRESS: 'Invalid address. Use up to 8 hex digits.',
+    BAD_ADDRESS: 'Address must be up to 8 hex digits.',
     WRITING: 'Writing…',
     WROTE: (bytes, address) => `Wrote ${count(bytes)} at ${address}.`,
     WRITE_FAILED: (address, reason) => `Write failed at ${address}. ${reason}`,
@@ -78,7 +78,7 @@ export const MESSAGES = {
     NO_BOOTLOADER: 'Target didn\'t enter bootloader.',
     WRITING_FLASH: (sector, sectors) => `Writing flash, sector ${sector} of ${sectors}…`,
     RESETTING_TARGET: 'Resetting target…',
-    PICOFLASH_MISSING: (url) => `Can't load picoflash from ${url}.`,
-    PICOFLASH_TIMED_OUT: (url) => `Can't load picoflash from ${url} (timed out).`,
-    INCOMPLETE: (size, address) => `The ${size} KB of flash at ${address} is blank or partly written. Click Write flash to try again.`,
+    PICOFLASH_MISSING: (url) => `picoflash library missing (${url}). Reload the page.`,
+    PICOFLASH_TIMED_OUT: (url) => `picoflash library missing (${url}, timed out). Reload the page.`,
+    INCOMPLETE: (size, address) => `The ${size} KB of flash at ${address} is blank or partly written. Select Write flash again.`,
 };
