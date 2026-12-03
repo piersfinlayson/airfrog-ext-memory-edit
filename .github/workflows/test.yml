@@ -81,6 +81,7 @@ jobs:
         working-directory: airfrog-ext-memory-edit
         env:
           AIRFROG_EXT: ${{ github.workspace }}/airfrog-v2/rust/target/release/airfrog-ext
+          PICOFLASH: ${{ github.workspace }}/picoflash
         run: |
           node --test tests/flash.test.mjs tests/messages.test.mjs tests/model.test.mjs
           CHROME="$(command -v google-chrome)" node tests/chrome.test.mjs
