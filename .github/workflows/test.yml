@@ -4,6 +4,8 @@
 # this branch's name, or main when they don't have one.
 # A client library version published in airfrog-images, checked out at main,
 # is served from there. Any other version is served from airfrog-site.
+# A picoflash version with a tag in picoflash is served from that tag. Any
+# other version is served from the picoflash checkout.
 name: Test
 
 on:
@@ -52,6 +54,7 @@ jobs:
           repository: piersfinlayson/picoflash
           ref: ${{ steps.branch.outputs['picoflash'] }}
           path: picoflash
+          fetch-depth: 0
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable

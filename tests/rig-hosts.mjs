@@ -3,11 +3,12 @@
 // MIT License
 
 // What rig.test.mjs and rig-flash.test.mjs share. A local HTTPS server stands
-// in for the hosts the editor's UI reads, with the working tree's files:
-// memory-edit.ext.airfrog.org (this repository's ui/), meta.piers.rocks
-// (the Airfrog manifest), images.airfrog.org (airfrog-site's client library
-// and setup module) and picoflash.org (picoflash's package). Chrome maps the
-// hosts to it with `resolverRules`.
+// in for the hosts the editor's UI reads: memory-edit.ext.airfrog.org (this
+// repository's ui/), meta.piers.rocks (the Airfrog manifest),
+// images.airfrog.org (the released client library and airfrog-site's setup
+// module) and picoflash.org (the released picoflash package). A version that
+// isn't released is served from airfrog-site or the picoflash checkout.
+// Chrome maps the hosts to it with `resolverRules`.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,6 +26,7 @@ if (!fs.existsSync(path.join(PICOFLASH, 'pkg/airfrog-transport.js'))) {
         + 'that contains it.\n');
     process.exit(1);
 }
+const { releasedFile } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
 const HTTPS_PORT = 18212;
 const EDITOR_HOST = new URL(JSON.parse(fs.readFileSync(path.join(PROJECT, 'extension-meta.json'), 'utf8')).ui).hostname;
 // The address of picoflash's package in deps.js.
@@ -58,9 +60,9 @@ export async function startHosts() {
         if (p.includes('..')) file = null;
         else if (host === EDITOR_HOST) file = path.join(PROJECT, 'ui', p.slice(1) || 'index.html');
         else if (host === PICOFLASH_PACKAGE.hostname && p.startsWith(PICOFLASH_PACKAGE.pathname)) {
-            file = path.join(PICOFLASH, 'pkg', p.slice(PICOFLASH_PACKAGE.pathname.length));
+            file = releasedFile(host, p, PICOFLASH) ?? path.join(PICOFLASH, 'pkg', p.slice(PICOFLASH_PACKAGE.pathname.length));
         } else if (host === 'images.airfrog.org') {
-            if (/^\/js\/v[^/]+\//.test(p)) file = path.join(ROOT, 'js', p.replace(/^\/js\/v[^/]+\//, ''));
+            if (/^\/js\/v[^/]+\//.test(p)) file = releasedFile(host, p) ?? path.join(ROOT, 'js', p.replace(/^\/js\/v[^/]+\//, ''));
             else if (/^\/firmware\/airfrog-[^/]+\/v[^/]+\/setup\.js$/.test(p)) file = path.join(ROOT, 'build/setup/setup.js');
         }
         if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {

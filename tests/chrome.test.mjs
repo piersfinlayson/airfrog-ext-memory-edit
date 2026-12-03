@@ -6,8 +6,9 @@
 // against airfrog-site's fake Airfrog. The test packages the extension with
 // its UI at a local address and serves the UI and the package's image. A
 // local HTTPS server stands in for meta.piers.rocks and images.airfrog.org
-// with airfrog-site's client library and setup module, and for picoflash.org
-// with picoflash's package from the picoflash checkout.
+// with the released client library and airfrog-site's setup module, and for
+// picoflash.org with the released picoflash package. A version that isn't
+// released is served from airfrog-site or the picoflash checkout.
 //
 // Checks the tab, the card, reading, Go to, editing in both panes, selection,
 // Write, Write flash, Discard, Save, faults, live refresh, bookmarks, the log
@@ -34,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = path.resolve(HERE, '..');
 const ROOT = path.resolve(process.env.AIRFROG_SITE ?? path.join(PROJECT, '../airfrog-site'));
-const { Cdp } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
+const { Cdp, releasedFile } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
 const AIRFROG_EXT = process.env.AIRFROG_EXT ?? 'airfrog-ext';
 const PICOFLASH = path.resolve(process.env.PICOFLASH ?? path.join(PROJECT, '../../picoflash'));
 if (!fs.existsSync(path.join(PICOFLASH, 'pkg/airfrog-transport.js'))) {
@@ -104,7 +105,7 @@ const uiServer = http.createServer(async (req, res) => {
 await new Promise(r => uiServer.listen(UI_PORT, '127.0.0.1', r));
 
 // meta.piers.rocks's Airfrog manifest, images.airfrog.org's client library
-// and setup module from airfrog-site, and picoflash's package.
+// and setup module, and picoflash's package.
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=test',
     '-keyout', path.join(tmp, 'key.pem'), '-out', path.join(tmp, 'cert.pem')], { stdio: 'ignore' });
 const sites = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')),
@@ -118,9 +119,9 @@ const sites = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem'
     }
     const file = p.includes('..') ? null
         : host === PICOFLASH_PACKAGE.hostname && p.startsWith(PICOFLASH_PACKAGE.pathname)
-            ? path.join(PICOFLASH, 'pkg', p.slice(PICOFLASH_PACKAGE.pathname.length))
+            ? releasedFile(host, p, PICOFLASH) ?? path.join(PICOFLASH, 'pkg', p.slice(PICOFLASH_PACKAGE.pathname.length))
             : host !== 'images.airfrog.org' ? null
-                : /^\/js\/v[^/]+\//.test(p) ? path.join(ROOT, 'js', p.replace(/^\/js\/v[^/]+\//, ''))
+                : /^\/js\/v[^/]+\//.test(p) ? releasedFile(host, p) ?? path.join(ROOT, 'js', p.replace(/^\/js\/v[^/]+\//, ''))
                     : /^\/firmware\/airfrog-[^/]+\/v[^/]+\/setup\.js$/.test(p) ? path.join(ROOT, 'build/setup/setup.js')
                         : null;
     send(res, file);
