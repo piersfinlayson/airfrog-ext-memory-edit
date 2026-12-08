@@ -120,12 +120,17 @@ try {
     await ui.until(`[...document.querySelectorAll('nav button')].some(b => b.textContent === 'Memory edit')`, 20000);
     await ui.eval(`[...document.querySelectorAll('nav button')].find(b => b.textContent === 'Memory edit').click()`);
     await frameUntil(ui, `document.querySelector('.card .pill')?.textContent === 'Connected' && !${hexOf(0)}.includes('··')`);
-    const first = await inFrame(ui, hexOf(0));
-    check(first.startsWith('c5 58 47 b3'), `the first row is the rig's RAM (${first})`);
     const log = await inFrame(ui, `[...document.querySelectorAll('.log span')].map(l => l.textContent.trim()).join('|')`);
     check(log === 'Read of 0x1fffff80 to 0x1fffffff: Target memory at that address not readable.',
         `the unmapped rows above RAM are one log entry (${log})`);
     await shot(ui, 'rig-start');
+
+    // One ROM Fire's runtime info starts with "sdrr" at 0x20080000, after its 512 KB ROM image.
+    await inFrame(ui, setValue('input[name=goto]', '20080000'));
+    await inFrame(ui, click('Go'));
+    await frameUntil(ui, `${addrOf(2)} === '20080000' && !${hexOf(2)}.includes('··')`);
+    const info = await inFrame(ui, hexOf(2));
+    check(info.startsWith('73 64 72 72'), `One ROM's runtime info (${info})`);
 
     await inFrame(ui, setValue('input[name=goto]', '2007f000'));
     await inFrame(ui, click('Go'));
